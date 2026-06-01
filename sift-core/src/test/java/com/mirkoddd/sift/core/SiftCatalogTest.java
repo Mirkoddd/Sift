@@ -446,12 +446,42 @@ class SiftCatalogTest {
         return Combinators.combine(prefix, body).as((p, b) -> p + b);
     }
 
+    @Property
+    void creditCardShouldAcceptMastercard2Series(@ForAll("mastercard2SeriesNumbers") String mc) {
+        try (SiftCompiledPattern pattern = SiftCatalog.creditCard().sieve()) {
+            assertTrue(pattern.matchesEntire(mc), "Should accept valid 2-series Mastercard: " + mc);
+        }
+    }
+
+    @Property
+    void creditCardShouldRejectMastercard2SeriesOutOfRange(@ForAll("mastercard2SeriesOutOfRangePrefixes") int prefix) {
+        String number = prefix + "000000000000"; // 4-digit prefix + 12 digits = 16
+        try (SiftCompiledPattern pattern = SiftCatalog.creditCard().sieve()) {
+            assertFalse(pattern.matchesEntire(number), "Should reject out-of-range 2-series prefix: " + prefix);
+        }
+    }
+
     @Provide
     Arbitrary<String> mastercardLegacyNumbers() {
         // Legacy 51-55 prefix
         Arbitrary<Integer> firstDigit = Arbitraries.integers().between(1, 5);
         Arbitrary<String> body = Arbitraries.strings().withCharRange('0', '9').ofLength(14);
         return Combinators.combine(firstDigit, body).as((d, b) -> "5" + d + b);
+    }
+
+    @Provide
+    Arbitrary<String> mastercard2SeriesNumbers() {
+        Arbitrary<Integer> prefix = Arbitraries.integers().between(2221, 2720);
+        Arbitrary<String> body = Arbitraries.strings().withCharRange('0', '9').ofLength(12);
+        return Combinators.combine(prefix, body).as((p, b) -> p + b);
+    }
+
+    @Provide
+    Arbitrary<Integer> mastercard2SeriesOutOfRangePrefixes() {
+        return Arbitraries.oneOf(
+                Arbitraries.integers().between(2200, 2220),
+                Arbitraries.integers().between(2721, 2799)
+        );
     }
 
     @Test
@@ -465,6 +495,12 @@ class SiftCatalogTest {
             // Mastercard legacy
             assertTrue(ccPattern.matchesEntire("5500005555555559"));
             assertTrue(ccPattern.matchesEntire("5105105105105100"));
+            // Mastercard 2-series boundaries (exact 2221-2720 range)
+            assertTrue(ccPattern.matchesEntire("2221000000000000"), "Should accept lower boundary 2221");
+            assertTrue(ccPattern.matchesEntire("2720990000000000"), "Should accept upper boundary 2720");
+            assertTrue(ccPattern.matchesEntire("2700000000000000"), "Should accept 2700 (regression: previously rejected)");
+            assertFalse(ccPattern.matchesEntire("2220000000000000"), "Should reject 2220 (just below range)");
+            assertFalse(ccPattern.matchesEntire("2721000000000000"), "Should reject 2721 (just above range)");
 
             assertFalse(ccPattern.matchesEntire("1234567890123456"), "Should reject unknown prefix");
             assertFalse(ccPattern.matchesEntire("411111111111111"), "Should reject Visa too short");

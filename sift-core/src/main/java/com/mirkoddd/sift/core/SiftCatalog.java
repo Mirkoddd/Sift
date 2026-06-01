@@ -278,11 +278,10 @@ public final class SiftCatalog {
      * It does <b>not</b> perform Luhn algorithm checksum validation.
      * <ul>
      * <li><b>Visa:</b> Starts with 4, length 16.</li>
-     * <li><b>Mastercard:</b> Starts with 51-55 (legacy) or 2x (modern 2221-2720 range).
-     *     The modern range uses a structural approximation ({@code 2[2-6]XXXXXXXXXXXXXX})
-     *     that may accept a small number of prefixes outside the strict 2221-2720 boundaries
-     *     (e.g., 2200-2220 and 2721-2699). For strict BIN validation, use a dedicated
-     *     payment library.</li>
+     * <li><b>Mastercard:</b> Starts with 51-55 (legacy) or 2221-2720 (modern 2-series),
+     *     length 16. The modern 2-series range is matched <i>exactly</i>: prefixes just
+     *     outside the ISO boundaries (e.g., 2220 or 2721) are correctly rejected, and
+     *     legitimate high prefixes (e.g., 2720) are correctly accepted.</li>
      * <li><b>American Express:</b> Starts with 34 or 37, length 15.</li>
      * </ul>
      *
@@ -300,8 +299,13 @@ public final class SiftCatalog {
         SiftPattern<Fragment> mastercard = anyOf(
                 // Legacy 51-55
                 Sift.fromAnywhere().character('5').then().range('1', '5').then().exactly(14).digits(),
-                // Modern 2221-2720 (structural approximation: 2[2-6]XXXXXXXXXXXXXX)
-                Sift.fromAnywhere().character('2').then().range('2', '6').then().exactly(14).digits()
+                // Modern 2-series, exact 2221-2720 range (ISO/Mastercard 2017 expansion):
+                //   2221-2229 | 2230-2299 | 2300-2699 | 2700-2719 | 2720
+                Sift.fromAnywhere().character('2').followedBy('2').followedBy('2').then().range('1', '9').then().exactly(12).digits(),
+                Sift.fromAnywhere().character('2').followedBy('2').then().range('3', '9').then().exactly(13).digits(),
+                Sift.fromAnywhere().character('2').then().range('3', '6').then().exactly(14).digits(),
+                Sift.fromAnywhere().character('2').followedBy('7').then().range('0', '1').then().exactly(13).digits(),
+                Sift.fromAnywhere().character('2').followedBy('7').followedBy('2').followedBy('0').then().exactly(12).digits()
         );
 
         return anyOf(visa, amex, mastercard)
